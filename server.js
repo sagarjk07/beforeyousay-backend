@@ -1580,6 +1580,7 @@ const CHECK_RESULT_JSON_SCHEMA = {
     tip: { type: "string" },
     dontSend: { type: "string" },
     roast: { type: "string" },
+    instead: { type: "string" },
     replies: {
       type: "array",
       items: {
@@ -1593,7 +1594,7 @@ const CHECK_RESULT_JSON_SCHEMA = {
       }
     }
   },
-  required: ["score", "label", "verdict", "lands", "signal", "tip", "dontSend", "roast", "replies"],
+  required: ["score", "label", "verdict", "lands", "signal", "tip", "dontSend", "roast", "replies", "instead"],
   additionalProperties: false
 };
 function stripSchemaAdditionalProperties(schema) {
@@ -1654,6 +1655,7 @@ Match styleExamples if present: same length, same caps, same emoji. Do not upgra
 If styleExamples is empty, match styleSample loosely and stay plain.
 Reply 1 is specific and easy to answer. Reply 2 uses their actual words, or is the warmer version when the mode is apology, work, or boundary. Reply 3 is shorter than the draft and low pressure.
 If verdict is dont, replies is [].
+instead: one short message the user can safely send instead of the draft when the verdict is dont — something light, like waiting or a softer opener. Empty string when the verdict is not dont, or when there is no safe message to send.
 Never write a paragraph in answer to a sentence.
 
 Mode: ${m}${styleLine}${personLine}${examplesLine}${contextLine}${draftBlock}`;
@@ -1669,6 +1671,7 @@ function buildMockRizzResult() {
     verdict: "send",
     lands: "Reads confident and specific — like you actually noticed them.",
     dontSend: "",
+    instead: "",
     mode: "rizz",
     replies: [
       { style: "smooth", text: "Hey — your playlist post caught my eye. What are you listening to right now?" },
@@ -1689,6 +1692,7 @@ function buildMockModeResult(mode) {
     verdict: "send",
     lands: "Reads engaged and natural, not try-hard.",
     dontSend: "",
+    instead: "",
         mode: "reply",
         replies: [
           { style: "smooth", text: "Haha fair — what about you, what are you up to tonight?" },
@@ -1705,6 +1709,7 @@ function buildMockModeResult(mode) {
     verdict: "send",
     lands: "Reads confident without trying too hard.",
     dontSend: "",
+    instead: "",
         mode: "opener",
         replies: [
           { style: "smooth", text: "Hey — your post about the playlist caught my eye. What are you listening to right now?" },
@@ -1721,6 +1726,7 @@ function buildMockModeResult(mode) {
     verdict: "send",
     lands: "Reads sincere — no excuses, no guilt trip.",
     dontSend: "",
+    instead: "",
         mode: "apology",
         replies: [
           { style: "smooth", text: "I'm really sorry about yesterday — I was out of line, and I get why it upset you." },
@@ -1737,6 +1743,7 @@ function buildMockModeResult(mode) {
     verdict: "dont",
     lands: "Three unanswered texts in a row — this one reads desperate.",
     dontSend: "Don't send the double text — you already messaged twice with no reply.",
+    instead: "Hey \u2014 no pressure at all, just hit me up whenever you're free.",
         mode: "dry",
         replies: [],
       };
@@ -1749,6 +1756,7 @@ function buildMockModeResult(mode) {
         verdict: "wait",
         lands: "Reads furious — send the calm version instead, not this one.",
         dontSend: "Don't send this while you are still angry.",
+        instead: "",
         mode: "calm",
         replies: [
           { style: "smooth", text: "Hey, I was pretty upset earlier — can we talk about what happened tonight?" },
@@ -1765,6 +1773,7 @@ function buildMockModeResult(mode) {
         verdict: "send",
         lands: "Reads professional and clear — easy to say yes to.",
         dontSend: "",
+        instead: "",
         mode: "work",
         replies: [
           { style: "smooth", text: "Hi — quick one: could you approve the leave request by Friday? Happy to cover the handover." },
@@ -1781,6 +1790,7 @@ function buildMockModeResult(mode) {
         verdict: "send",
         lands: "Reads clear and firm without sounding rude.",
         dontSend: "",
+        instead: "",
         mode: "boundary",
         replies: [
           { style: "smooth", text: "Thanks for thinking of me, but I can't take that shift on — I need the weekend off." },
@@ -1797,6 +1807,7 @@ function buildMockModeResult(mode) {
         verdict: "send",
         lands: "Reads calming — it opens a door instead of slamming one.",
         dontSend: "",
+        instead: "",
         mode: "deescalate",
         replies: [
           { style: "smooth", text: "I get why that upset you — you're right, I should have told you sooner. Can we talk?" },
@@ -1813,6 +1824,7 @@ function buildMockModeResult(mode) {
         verdict: "send",
         lands: "Reads calm and clear — they can actually hear you.",
         dontSend: "",
+        instead: "",
         mode: "practice",
         replies: [
           { style: "smooth", text: "Okay — let's talk. What's on your mind?" },
@@ -1829,6 +1841,7 @@ function buildMockModeResult(mode) {
         verdict: "send",
         lands: "Reads casual and harmless — just a bit too easy to leave on read.",
         dontSend: "",
+        instead: "",
         mode: "roast",
         replies: [
           { style: "smooth", text: "haha fair — what have you been up to this week?" },
@@ -1849,7 +1862,7 @@ function formatRizzResult(data, mode) {
      Nothing is invented: no "Tweak it" default, no filled-in tip,
      no invented replies. The label is still recomputed from the
      score and the mode's bands, so it can never disagree with the
-     score. A "dont" verdict forces replies to []. Roast is kept
+     score. A "dont" verdict forces replies to [] and keeps one safe "instead" message (empty when no safe message exists); every other verdict gets instead "". Roast is kept
      only for rizz/dry/roast modes; every other mode gets "".
      Note on the 2-4 word label rule: the prompt asks the model for
      a 2-4 word label, but the displayed label is always the band
@@ -1879,6 +1892,8 @@ function formatRizzResult(data, mode) {
   const dontSend = data.dontSend.trim().slice(0, 200);
   if (typeof data.roast !== "string") return null;
   const roast = (m === "rizz" || m === "dry" || m === "roast") ? data.roast.trim().slice(0, 280) : "";
+  if (typeof data.instead !== "string") return null;
+  const instead = verdict === "dont" ? data.instead.trim().slice(0, 280) : "";
   let replies;
   if (verdict === "dont") {
     replies = [];
@@ -1897,7 +1912,7 @@ function formatRizzResult(data, mode) {
       { style: "chill", text: byStyle.chill },
     ];
   }
-  return { score: score, label: label, roast: roast, signal: signal, tip: tip, verdict: verdict, lands: lands, dontSend: dontSend, mode: m, replies: replies };
+  return { score: score, label: label, roast: roast, signal: signal, tip: tip, verdict: verdict, lands: lands, dontSend: dontSend, mode: m, replies: replies, instead: instead };
 }
 app.use("/rizz", optionalAuth);
 app.use("/rizz", limiter);
@@ -2029,6 +2044,7 @@ function buildMockShotResult() {
     verdict: "tweak",
     lands: "Warm, but your next reply needs a question to keep it moving.",
     dontSend: "",
+    instead: "",
     mode: "shot",
     replies: [
       { style: "smooth", text: "Haha fair enough — what are you up to tonight?" },
